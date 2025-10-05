@@ -7,14 +7,21 @@ import { Copy, RefreshCw, ArrowDown, ArrowUp, RotateCw, ChevronDown, Clock, X } 
 import Link from 'next/link'
 import QRCode from 'react-qr-code'
 import { SOLANA_RPC_URL } from '@/lib/config'
-import { getStoredKeypair } from '@/lib/wallet'
+import { useAuth } from '@/lib/auth-context'
+import { WalletAPI, Wallet } from '@/lib/wallet-api'
 import { Drawer } from '@/components/ui/drawer'
+import PasswordModal from '@/components/ui/password-modal'
+import SendModal from '@/components/ui/send-modal'
+import ReceiveModal from '@/components/ui/receive-modal'
 import TokensSection from '@/components/dashboard/tokens'
 import ReceiveDrawer from '@/components/dashboard/tokens/receive'
 import SendDrawer from '@/components/dashboard/tokens/send'
 import ActivitySection from '@/components/dashboard/activity'
 
 export default function DashboardPage() {
+  const { user, token, logout } = useAuth()
+  const [wallets, setWallets] = useState<Wallet[]>([])
+  const [selectedWallet, setSelectedWallet] = useState<Wallet | null>(null)
   const [publicKey, setPublicKey] = useState<string>('')
   const [isLoading, setIsLoading] = useState(true)
   const [balance, setBalance] = useState<number | null>(null)
@@ -26,7 +33,11 @@ export default function DashboardPage() {
   const [drawerDirection, setDrawerDirection] = useState<'bottom' | 'right'>('bottom')
   const [recipient, setRecipient] = useState<string>('')
   const [amountSol, setAmountSol] = useState<string>('')
+  const [password, setPassword] = useState<string>('')
   const [isSending, setIsSending] = useState<boolean>(false)
+  const [showPasswordModal, setShowPasswordModal] = useState<boolean>(false)
+  const [pendingTransaction, setPendingTransaction] = useState<{ recipient: string; amount: number } | null>(null)
+  const [walletAPI, setWalletAPI] = useState<WalletAPI | null>(null)
   const connection = useMemo(() => new Connection(SOLANA_RPC_URL, 'confirmed'), [])
 
   const fetchBalance = useCallback(async (pubkey: PublicKey) => {
@@ -42,31 +53,59 @@ export default function DashboardPage() {
   }, [connection])
 
   const refreshBalance = useCallback(() => {
-    if (!canRefresh) return
+    if (!canRefresh || !selectedWallet) return
     
-    const keypair = getStoredKeypair()
-    if (!keypair) return
-    
-    fetchBalance(keypair.publicKey)
+    try {
+      const pubkey = new PublicKey(selectedWallet.publicKey)
+      fetchBalance(pubkey)
+    } catch (error) {
+      console.error('Failed to refresh balance:', error)
+      toast.error('Failed to refresh balance')
+    }
     
     // Disable refresh for 2 minutes
     setCanRefresh(false)
     setTimeout(() => setCanRefresh(true), 2 * 60 * 1000)
-  }, [fetchBalance, canRefresh])
+  }, [fetchBalance, canRefresh, selectedWallet])
 
+  // Initialize wallet API and load wallets
   useEffect(() => {
-    const keypair = getStoredKeypair()
-    if (keypair) {
+    if (!token) {
+      setIsLoading(false)
+      return
+    }
+
+    const api = new WalletAPI(token)
+    setWalletAPI(api)
+
+    const loadWallets = async () => {
       try {
-        setPublicKey(keypair.publicKey.toBase58())
-        fetchBalance(keypair.publicKey)
+        const userWallets = await api.getWallets()
+        setWallets(userWallets)
+        
+        if (userWallets.length > 0) {
+          const activeWallet = userWallets.find(w => w.isActive) || userWallets[0]
+          setSelectedWallet(activeWallet)
+          setPublicKey(activeWallet.publicKey)
+          
+          try {
+            const pubkey = new PublicKey(activeWallet.publicKey)
+            await fetchBalance(pubkey)
+          } catch (error) {
+            console.error('Failed to load balance:', error)
+            toast.error('Failed to load wallet balance')
+          }
+        }
       } catch (error) {
-        console.error('Failed to load keypair:', error)
-        toast.error('Failed to load wallet')
+        console.error('Failed to load wallets:', error)
+        toast.error('Failed to load wallets')
+      } finally {
+        setIsLoading(false)
       }
     }
-    setIsLoading(false)
-  }, [connection, fetchBalance])
+
+    loadWallets()
+  }, [token, fetchBalance])
 
   // Responsive drawer direction: right on desktop, bottom on mobile/tablets
   useEffect(() => {
@@ -86,8 +125,8 @@ export default function DashboardPage() {
     }
   }
 
-  const logout = () => {
-    localStorage.removeItem('solana-keypair')
+  const handleLogout = () => {
+    logout()
     window.location.href = '/'
   }
 
@@ -104,7 +143,15 @@ export default function DashboardPage() {
   }
 
   const sendSol = async () => {
-    if (!publicKey) return
+    if (!publicKey || !selectedWallet || !walletAPI) return
+    
+    // For large screens, use the modal (which handles everything)
+    if (drawerDirection === 'right') {
+      // This will be handled by the SendModal component
+      return
+    }
+    
+    // For small screens, validate and send directly from drawer
     let to: PublicKey
     try {
       to = new PublicKey(recipient)
@@ -117,30 +164,38 @@ export default function DashboardPage() {
       toast.error('Enter a valid amount')
       return
     }
-    const keypair = getStoredKeypair()
-    if (!keypair) {
-      toast.error('Wallet not found')
+    
+    if (!password.trim()) {
+      toast.error('Please enter your wallet password')
       return
     }
+    
+    await executeTransaction(recipient, amount, password)
+  }
+
+  const executeTransaction = async (recipient: string, amount: number, password: string) => {
+    if (!selectedWallet || !walletAPI) return
+    
     setIsSending(true)
+    
     try {
-      const ix = SystemProgram.transfer({ 
-        fromPubkey: keypair.publicKey, 
-        toPubkey: to, 
-        lamports: Math.round(amount * LAMPORTS_PER_SOL) 
-      })
-      const tx = new Transaction().add(ix)
-      const sig = await connection.sendTransaction(tx, [keypair])
-      toast.success('Transaction sent')
-      await connection.confirmTransaction(sig, 'confirmed')
-      const newBalance = await connection.getBalance(keypair.publicKey)
-      setBalance(newBalance / LAMPORTS_PER_SOL)
+      const result = await walletAPI.sendTransaction(
+        selectedWallet.id, 
+        password, 
+        recipient, 
+        amount
+      )
+      
+      toast.success('Transaction sent successfully!')
+      setBalance(result.newBalance)
       setRecipient('')
       setAmountSol('')
+      setPassword('')
       setShowSendDrawer(false)
-    } catch (e) {
+    } catch (e: any) {
       console.error(e)
-      toast.error('Failed to send')
+      const errorMessage = e.message || 'Failed to send transaction'
+      toast.error(errorMessage)
     } finally {
       setIsSending(false)
     }
@@ -172,15 +227,34 @@ export default function DashboardPage() {
     )
   }
 
-  if (!publicKey) {
+  if (!user) {
+    return (
+      <div className="font-sans min-h-screen bg-black text-white flex items-center justify-center">
+        <div className="text-center space-y-4">
+          <h1 className="text-2xl font-semibold">Please sign in</h1>
+          <p className="text-gray-400">You need to be signed in to access your wallet</p>
+          <Link href="/auth/login" className="inline-block bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-md">
+            Sign In
+          </Link>
+        </div>
+      </div>
+    )
+  }
+
+  if (!publicKey || wallets.length === 0) {
     return (
       <div className="font-sans min-h-screen bg-black text-white flex items-center justify-center">
         <div className="text-center space-y-4">
           <h1 className="text-2xl font-semibold">No wallet found</h1>
           <p className="text-gray-400">Please create or import a wallet first</p>
-          <Link href="/" className="inline-block bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-md">
-            Go to Home
-          </Link>
+          <div className="space-x-4">
+            <Link href="/new" className="inline-block bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-md">
+              Create Wallet
+            </Link>
+            <Link href="/import" className="inline-block bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-md">
+              Import Wallet
+            </Link>
+          </div>
         </div>
       </div>
     )
@@ -267,28 +341,49 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {/* Receive Drawer */}
-      <ReceiveDrawer
-        open={showReceiveDrawer}
-        onOpenChange={setShowReceiveDrawer}
-        publicKey={publicKey}
-        copyAddress={copyAddress}
-        direction={drawerDirection}
-      />
+      {/* Receive UI - Modal for large screens, Drawer for small screens */}
+      {drawerDirection === 'right' ? (
+        <ReceiveModal
+          isOpen={showReceiveDrawer}
+          onClose={() => setShowReceiveDrawer(false)}
+          publicKey={publicKey}
+          copyAddress={copyAddress}
+        />
+      ) : (
+        <ReceiveDrawer
+          open={showReceiveDrawer}
+          onOpenChange={setShowReceiveDrawer}
+          publicKey={publicKey}
+          copyAddress={copyAddress}
+          direction={drawerDirection}
+        />
+      )}
 
-      {/* Send Drawer */}
-      <SendDrawer
-        open={showSendDrawer}
-        onOpenChange={setShowSendDrawer}
-        balance={balance}
-        recipient={recipient}
-        amountSol={amountSol}
-        isSending={isSending}
-        onRecipientChange={setRecipient}
-        onAmountChange={setAmountSol}
-        onSend={sendSol}
-        direction={drawerDirection}
-      />
+      {/* Send UI - Modal for large screens, Drawer for small screens */}
+      {drawerDirection === 'right' ? (
+        <SendModal
+          isOpen={showSendDrawer}
+          onClose={() => setShowSendDrawer(false)}
+          onSend={executeTransaction}
+          balance={balance}
+          isSending={isSending}
+        />
+      ) : (
+        <SendDrawer
+          open={showSendDrawer}
+          onOpenChange={setShowSendDrawer}
+          balance={balance}
+          recipient={recipient}
+          amountSol={amountSol}
+          password={password}
+          isSending={isSending}
+          onRecipientChange={setRecipient}
+          onAmountChange={setAmountSol}
+          onPasswordChange={setPassword}
+          onSend={sendSol}
+          direction={drawerDirection}
+        />
+      )}
     </div>
   )
 }

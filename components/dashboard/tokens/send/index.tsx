@@ -10,9 +10,11 @@ type SendDrawerProps = {
   balance: number | null
   recipient: string
   amountSol: string
+  password: string
   isSending: boolean
   onRecipientChange: (v: string) => void
   onAmountChange: (v: string) => void
+  onPasswordChange: (v: string) => void
   onSend: () => void
   direction: 'bottom' | 'right'
 }
@@ -23,9 +25,11 @@ export default function SendDrawer({
   balance,
   recipient,
   amountSol,
+  password,
   isSending,
   onRecipientChange,
   onAmountChange,
+  onPasswordChange,
   onSend,
   direction,
 }: SendDrawerProps) {
@@ -66,10 +70,24 @@ export default function SendDrawer({
               className="w-full rounded-lg border border-gray-800 bg-black px-4 py-2 outline-none focus:border-blue-500"
             />
           </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-400 mb-2">Wallet Password</label>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => onPasswordChange(e.target.value)}
+              placeholder="Enter your wallet password"
+              className="w-full rounded-lg border border-gray-800 bg-black px-4 py-2 outline-none focus:border-blue-500"
+            />
+          </div>
           <button
             onClick={onSend}
-            disabled={isSending}
-            className={`w-full rounded-lg px-4 py-3 text-sm font-medium ${isSending ? 'bg-neutral-800 text-gray-500' : 'bg-blue-600 hover:bg-blue-700'}`}
+            disabled={isSending || !recipient.trim() || !amountSol.trim() || !password.trim()}
+            className={`w-full rounded-lg px-4 py-3 text-sm font-medium ${
+              isSending || !recipient.trim() || !amountSol.trim() || !password.trim()
+                ? 'bg-neutral-800 text-gray-500 cursor-not-allowed'
+                : 'bg-blue-600 hover:bg-blue-700'
+            }`}
           >
             {isSending ? 'Sending…' : 'Send SOL'}
           </button>

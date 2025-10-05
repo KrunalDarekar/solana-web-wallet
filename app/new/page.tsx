@@ -5,20 +5,26 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
-import { generateKeypairFromMnemonic, storeKeypair, hasStoredKeypair } from '@/lib/wallet'
+import { generateKeypairFromMnemonic } from '@/lib/wallet'
+import { useAuth } from '@/lib/auth-context'
+import { WalletAPI } from '@/lib/wallet-api'
 import { useRouter } from 'next/navigation'
 import { useEffect } from 'react'
 
 export default function NewWalletPage() {
   const [mnemonic, setMnemonic] = useState<string[]>([])
   const [savedRecoveryPhrase, setSavedRecoveryPhrase] = useState<boolean>(false)
+  const [walletPassword, setWalletPassword] = useState<string>('')
+  const [walletName, setWalletName] = useState<string>('')
+  const [isCreating, setIsCreating] = useState<boolean>(false)
+  const { user, token } = useAuth()
   const router = useRouter()
 
   useEffect(() => {
-    if (hasStoredKeypair()) {
-      router.replace('/dashboard')
+    if (!user) {
+      router.replace('/auth/login')
     }
-  }, [router])
+  }, [user, router])
 
   const ensureMnemonic = () => {
     if (mnemonic.length === 0) {
@@ -37,19 +43,36 @@ export default function NewWalletPage() {
     }
   }
 
-  const handleNext = () => {
+  const handleNext = async () => {
     if (mnemonic.length === 0) {
       ensureMnemonic()
     }
     
+    if (!walletPassword || walletPassword.length < 6) {
+      toast.error('Please enter a password with at least 6 characters')
+      return
+    }
+    
+    setIsCreating(true)
+    
     try {
       const keypair = generateKeypairFromMnemonic(mnemonic.join(' '))
-      storeKeypair(keypair)
+      const walletAPI = new WalletAPI(token!)
+      
+      await walletAPI.createWallet({
+        keypair: Array.from(keypair.secretKey),
+        name: walletName || 'My Wallet',
+        password: walletPassword,
+        mnemonic: mnemonic.join(' ')
+      })
+      
       toast.success('Wallet created successfully!')
       router.push('/dashboard')
     } catch (error) {
       toast.error('Failed to create wallet')
       console.error('Wallet creation error:', error)
+    } finally {
+      setIsCreating(false)
     }
   }
 
@@ -100,30 +123,62 @@ export default function NewWalletPage() {
             </div>
           </div>
 
-          <label className="flex items-center gap-3 text-sm text-gray-300">
-            <input
-              type="checkbox"
-              checked={savedRecoveryPhrase}
-              onChange={(e) => setSavedRecoveryPhrase(e.target.checked)}
-              className="h-4 w-4 rounded border-gray-700 bg-neutral-900 text-blue-500 focus:ring-0"
-            />
-            I saved my secret recovery phrase
-          </label>
+          <div className="space-y-4">
+            <div>
+              <label htmlFor="walletName" className="block text-sm font-medium text-gray-300 mb-2">
+                Wallet Name (Optional)
+              </label>
+              <input
+                id="walletName"
+                type="text"
+                value={walletName}
+                onChange={(e) => setWalletName(e.target.value)}
+                className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                placeholder="My Wallet"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="walletPassword" className="block text-sm font-medium text-gray-300 mb-2">
+                Wallet Password
+              </label>
+              <input
+                id="walletPassword"
+                type="password"
+                value={walletPassword}
+                onChange={(e) => setWalletPassword(e.target.value)}
+                className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                placeholder="Enter a password to protect your wallet"
+                required
+              />
+              <p className="text-xs text-gray-500 mt-1">This password will be used to encrypt your private key</p>
+            </div>
+
+            <label className="flex items-center gap-3 text-sm text-gray-300">
+              <input
+                type="checkbox"
+                checked={savedRecoveryPhrase}
+                onChange={(e) => setSavedRecoveryPhrase(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-700 bg-neutral-900 text-blue-500 focus:ring-0"
+              />
+              I saved my secret recovery phrase
+            </label>
+          </div>
         </div>
       </main>
 
       <footer className="sticky bottom-0 w-full border-t border-neutral-900 bg-black/80 backdrop-blur supports-[backdrop-filter]:bg-black/60">
         <div className="max-w-3xl mx-auto px-6 py-4 flex justify-center">
           <button
-            disabled={!savedRecoveryPhrase}
+            disabled={!savedRecoveryPhrase || !walletPassword || isCreating}
             className={`w-64 rounded-md px-4 py-2 text-sm font-medium ${
-              savedRecoveryPhrase
+              savedRecoveryPhrase && walletPassword && !isCreating
                 ? 'bg-gray-200 text-black hover:bg-gray-300'
                 : 'bg-neutral-800 text-gray-500 cursor-not-allowed'
             }`}
             onClick={handleNext}
           >
-            Next
+            {isCreating ? 'Creating Wallet...' : 'Create Wallet'}
           </button>
         </div>
       </footer>

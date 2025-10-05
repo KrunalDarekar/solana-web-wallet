@@ -1,5 +1,6 @@
 import { Keypair } from '@solana/web3.js'
 import { mnemonicToSeedSync } from 'bip39'
+import bs58 from 'bs58'
 
 export function generateKeypairFromMnemonic(mnemonic: string): Keypair {
   const seed = mnemonicToSeedSync(mnemonic)
@@ -7,36 +8,36 @@ export function generateKeypairFromMnemonic(mnemonic: string): Keypair {
 }
 
 export function generateKeypairFromPrivateKey(privateKey: string): Keypair {
-  // Remove any whitespace and convert to Uint8Array
+  // Remove any whitespace
   const cleanKey = privateKey.replace(/\s/g, '')
-  const keyBytes = new Uint8Array(cleanKey.match(/.{1,2}/g)?.map(byte => parseInt(byte, 16)) || [])
-  return Keypair.fromSecretKey(keyBytes)
+  
+  try {
+    const keyBytes = bs58.decode(cleanKey)
+    return Keypair.fromSecretKey(keyBytes)
+  } catch {
+    try {
+      const keyBytes = new Uint8Array(cleanKey.match(/.{1,2}/g)?.map(byte => parseInt(byte, 16)) || [])
+      return Keypair.fromSecretKey(keyBytes)
+    } catch (error) {
+      throw new Error('Invalid private key format. Please provide a valid base58 or hex encoded private key.')
+    }
+  }
 }
 
+// Note: These functions are deprecated as we now use database storage
+// Kept for backward compatibility during migration period
+
 export function storeKeypair(keypair: Keypair): void {
-  const secretKey = Array.from(keypair.secretKey)
-  localStorage.setItem('solana-keypair', JSON.stringify(secretKey))
+  console.warn('storeKeypair is deprecated. Use database storage instead.')
+  // No longer storing in localStorage
 }
 
 export function getStoredKeypair(): Keypair | null {
-  try {
-    const stored = localStorage.getItem('solana-keypair')
-    if (!stored) return null
-    const secretKey = new Uint8Array(JSON.parse(stored))
-    return Keypair.fromSecretKey(secretKey)
-  } catch {
-    return null
-  }
+  console.warn('getStoredKeypair is deprecated. Use database storage instead.')
+  return null
 }
 
 export function hasStoredKeypair(): boolean {
-  try {
-    const stored = localStorage.getItem('solana-keypair')
-    if (!stored) return false
-    // Light validation: ensure it parses to an array of numbers
-    const parsed = JSON.parse(stored)
-    return Array.isArray(parsed) && parsed.length > 0
-  } catch {
-    return false
-  }
+  console.warn('hasStoredKeypair is deprecated. Use database storage instead.')
+  return false
 }

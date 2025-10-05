@@ -3,20 +3,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
-import { generateKeypairFromMnemonic, storeKeypair, hasStoredKeypair } from '@/lib/wallet'
+import { generateKeypairFromMnemonic } from '@/lib/wallet'
+import { useAuth } from '@/lib/auth-context'
+import { WalletAPI } from '@/lib/wallet-api'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 
 export default function RecoveryImportPage() {
   const [words, setWords] = useState<string[]>(Array(12).fill(''))
+  const [walletPassword, setWalletPassword] = useState<string>('')
+  const [walletName, setWalletName] = useState<string>('')
+  const [isImporting, setIsImporting] = useState<boolean>(false)
   const inputsRef = useRef<Array<HTMLInputElement | null>>([])
+  const { user, token } = useAuth()
   const router = useRouter()
   
   useEffect(() => {
-    if (hasStoredKeypair()) {
-      router.replace('/dashboard')
+    if (!user) {
+      router.replace('/auth/login')
     }
-  }, [router])
+  }, [user, router])
 
   const setWordAt = (index: number, value: string) => {
     setWords(prev => {
@@ -74,21 +80,38 @@ export default function RecoveryImportPage() {
     queueMicrotask(() => inputsRef.current[focusIndex]?.focus())
   }
 
-  const handleImport = () => {
+  const handleImport = async () => {
     const mnemonic = words.join(' ').trim()
     if (mnemonic.split(' ').length !== 12) {
       toast.error('Please enter all 12 words')
       return
     }
 
+    if (!walletPassword || walletPassword.length < 6) {
+      toast.error('Please enter a password with at least 6 characters')
+      return
+    }
+
+    setIsImporting(true)
+
     try {
       const keypair = generateKeypairFromMnemonic(mnemonic)
-      storeKeypair(keypair)
+      const walletAPI = new WalletAPI(token!)
+      
+      await walletAPI.createWallet({
+        keypair: Array.from(keypair.secretKey),
+        name: walletName || 'Imported Wallet',
+        password: walletPassword,
+        mnemonic: mnemonic
+      })
+      
       toast.success('Wallet imported successfully!')
       router.push('/dashboard')
     } catch (error) {
-      toast.error('Invalid recovery phrase')
+      toast.error('Invalid recovery phrase or import failed')
       console.error('Import error:', error)
+    } finally {
+      setIsImporting(false)
     }
   }
 
@@ -130,11 +153,48 @@ export default function RecoveryImportPage() {
             </div>
           </div>
 
+          <div className="w-full max-w-md space-y-4">
+            <div>
+              <label htmlFor="walletName" className="block text-sm font-medium text-gray-300 mb-2">
+                Wallet Name (Optional)
+              </label>
+              <input
+                id="walletName"
+                type="text"
+                value={walletName}
+                onChange={(e) => setWalletName(e.target.value)}
+                className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                placeholder="Imported Wallet"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="walletPassword" className="block text-sm font-medium text-gray-300 mb-2">
+                Wallet Password
+              </label>
+              <input
+                id="walletPassword"
+                type="password"
+                value={walletPassword}
+                onChange={(e) => setWalletPassword(e.target.value)}
+                className="w-full px-4 py-3 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                placeholder="Enter a password to protect your wallet"
+                required
+              />
+              <p className="text-xs text-gray-500 mt-1">This password will be used to encrypt your private key</p>
+            </div>
+          </div>
+
           <button 
             onClick={handleImport}
-            className="w-64 rounded-md px-4 py-2 text-sm font-medium bg-gray-200 text-black hover:bg-gray-300"
+            disabled={!walletPassword || isImporting}
+            className={`w-64 rounded-md px-4 py-2 text-sm font-medium ${
+              walletPassword && !isImporting
+                ? 'bg-gray-200 text-black hover:bg-gray-300'
+                : 'bg-neutral-800 text-gray-500 cursor-not-allowed'
+            }`}
           >
-            Import
+            {isImporting ? 'Importing...' : 'Import'}
           </button>
         </div>
       </main>

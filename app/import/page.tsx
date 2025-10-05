@@ -4,15 +4,17 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { hasStoredKeypair } from '@/lib/wallet'
+import { useAuth } from '@/lib/auth-context'
 
 export default function ImportPage() {
+  const { user } = useAuth()
   const router = useRouter()
+  
   useEffect(() => {
-    if (hasStoredKeypair()) {
-      router.replace('/dashboard')
+    if (!user) {
+      router.replace('/auth/login')
     }
-  }, [router])
+  }, [user, router])
   return (
     <div className="font-sans min-h-screen bg-black text-white flex flex-col">
       <header className="p-4">
