@@ -197,7 +197,7 @@ export default function DashboardPage() {
           </button>
           <div className="mx-2 h-4 w-px bg-gray-700"></div>
           <div className="flex-1 truncate text-sm text-gray-400 mx-2">{truncateAddress(publicKey)}</div>
-          <button onClick={copyAddress} className="p-1 text-gray-400 hover:text-white">
+          <button onClick={copyAddress} className="p-1 text-gray-400 hover:text-white cursor-pointer">
             <Copy className="w-4 h-4" />
           </button>
         </div>
@@ -209,7 +209,7 @@ export default function DashboardPage() {
           <button
             onClick={() => setActiveTab('tokens')}
             aria-pressed={activeTab === 'tokens'}
-            className={`px-4 py-2 text-sm rounded-md font-medium transition-colors ${
+            className={`px-4 py-2 text-sm rounded-md font-medium transition-colors cursor-pointer ${
               activeTab === 'tokens'
                 ? 'bg-gray-800 text-white'
                 : 'text-gray-400 hover:text-white hover:bg-gray-900'
@@ -220,7 +220,7 @@ export default function DashboardPage() {
           <button
             onClick={() => setActiveTab('nfts')}
             aria-pressed={activeTab === 'nfts'}
-            className={`px-4 py-2 text-sm rounded-md font-medium transition-colors ${
+            className={`px-4 py-2 text-sm rounded-md font-medium transition-colors cursor-pointer ${
               activeTab === 'nfts'
                 ? 'bg-gray-800 text-white'
                 : 'text-gray-400 hover:text-white hover:bg-gray-900'
@@ -231,7 +231,7 @@ export default function DashboardPage() {
           <button
             onClick={() => setActiveTab('activity')}
             aria-pressed={activeTab === 'activity'}
-            className={`px-4 py-2 text-sm rounded-md font-medium transition-colors ${
+            className={`px-4 py-2 text-sm rounded-md font-medium transition-colors cursor-pointer ${
               activeTab === 'activity'
                 ? 'bg-gray-800 text-white'
                 : 'text-gray-400 hover:text-white hover:bg-gray-900'

@@ -165,7 +165,7 @@ export default function ActivitySection({ publicKey, connection }: ActivitySecti
                   value={
                     <a
                       className="text-blue-400 hover:underline inline-flex items-center gap-1"
-                      href={`${explorerBase}${selected.signature}`}
+                      href={`${explorerBase}${selected.signature}?cluster=devnet`}
                       target="_blank"
                       rel="noreferrer"
                     >
