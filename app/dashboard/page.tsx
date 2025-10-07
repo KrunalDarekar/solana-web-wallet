@@ -13,10 +13,14 @@ import { Drawer } from '@/components/ui/drawer'
 import PasswordModal from '@/components/ui/password-modal'
 import SendModal from '@/components/ui/send-modal'
 import ReceiveModal from '@/components/ui/receive-modal'
-import TokensSection from '@/components/dashboard/tokens'
+import TokensSection, { DiscoveredToken } from '@/components/dashboard/tokens'
 import ReceiveDrawer from '@/components/dashboard/tokens/receive'
 import SendDrawer from '@/components/dashboard/tokens/send'
 import ActivitySection from '@/components/dashboard/activity'
+import CreateTokenModal from '@/components/ui/create-token-modal'
+import ImportTokenModal from '@/components/ui/import-token-modal'
+
+type MyToken = { mint: string; symbol?: string; name?: string }
 
 export default function DashboardPage() {
   const { user, token, logout } = useAuth()
@@ -38,6 +42,9 @@ export default function DashboardPage() {
   const [showPasswordModal, setShowPasswordModal] = useState<boolean>(false)
   const [pendingTransaction, setPendingTransaction] = useState<{ recipient: string; amount: number } | null>(null)
   const [walletAPI, setWalletAPI] = useState<WalletAPI | null>(null)
+  const [showCreateToken, setShowCreateToken] = useState(false)
+  const [showImportToken, setShowImportToken] = useState(false)
+  const [discoveredToken, setDiscoveredToken] = useState<DiscoveredToken | null>(null)
   const connection = useMemo(() => new Connection(SOLANA_RPC_URL, 'confirmed'), [])
 
   const fetchBalance = useCallback(async (pubkey: PublicKey) => {
@@ -201,6 +208,73 @@ export default function DashboardPage() {
     }
   }
 
+  const ensureMinSol = (minLamports: number) => {
+    if (balance === null) return false
+    return balance * LAMPORTS_PER_SOL >= minLamports
+  }
+
+  const handleCreateTokenClick = () => {
+    setShowCreateToken(true)
+  }
+
+  const handleImportTokenClick = () => {
+    setShowImportToken(true)
+  }
+
+  const handleCreateToken = async (data: { name: string; symbol: string; description?: string; decimals: number; totalSupply: string; image?: File; password: string }) => {
+    if (!walletAPI || !selectedWallet) return
+    // Rough minimum: rent + fees buffer ~0.05 SOL
+    if (!ensureMinSol(0.05 * LAMPORTS_PER_SOL)) {
+      toast.error('Not enough SOL to create token (need at least ~0.05 SOL).')
+      return
+    }
+
+    console.log("here", data.image)
+    try {
+      const res = await walletAPI.createToken({
+        walletId: selectedWallet.id,
+        password: data.password,
+        name: data.name,
+        symbol: data.symbol,
+        description: data.description,
+        decimals: data.decimals,
+        totalSupply: data.totalSupply,
+        image: data.image,
+      })
+      toast.success('Token created')
+      setDiscoveredToken({ mint: res.mint, symbol: data.symbol, name: data.name })
+      // Fetch token balance from RPC (ATA)
+      const mint = new PublicKey(res.mint)
+      const owner = new PublicKey(publicKey)
+      const ata = await (await import('@solana/spl-token')).getAssociatedTokenAddress(mint, owner, false, (await import('@solana/spl-token')).TOKEN_2022_PROGRAM_ID)
+      const bal = await connection.getTokenAccountBalance(ata)
+      toast.info(`${data.symbol}: ${bal.value.uiAmount ?? 0}`)
+      // Optionally trigger UI refresh or local token list update
+    } catch (e: any) {
+      toast.error(e.message || 'Failed to create token')
+    }
+  }
+
+  const handleImportToken = async (mintStr: string) => {
+    try {
+      const mint = new PublicKey(mintStr)
+      const owner = new PublicKey(publicKey)
+      const { getAssociatedTokenAddress, TOKEN_2022_PROGRAM_ID } = await import('@solana/spl-token')
+      const ata = await getAssociatedTokenAddress(mint, owner, false, TOKEN_2022_PROGRAM_ID)
+      const info = await connection.getAccountInfo(ata)
+      if (!info) {
+        toast.error('No associated token account found for this mint.')
+        return
+      }
+      setDiscoveredToken({ mint: mint.toBase58() })
+      const bal = await connection.getTokenAccountBalance(ata)
+      toast.success(`Imported token. Balance: ${bal.value.uiAmount ?? 0}`)
+      // Optionally update a token list state here
+    } catch (e: any) {
+      toast.error('Invalid mint or failed to fetch balance')
+    }
+  }
+
   // Format time as hh:mm AM/PM
   const formatTime = (date: Date) => {
     return date.toLocaleTimeString('en-US', {
@@ -327,6 +401,11 @@ export default function DashboardPage() {
             onReceive={handleReceive}
             onSend={handleSend}
             onSwap={handleSwap}
+            onCreateToken={handleCreateTokenClick}
+            onImportToken={handleImportTokenClick}
+            connection={connection}
+            owner={publicKey}
+            discoveredToken={discoveredToken}
           />
         )}
 
@@ -384,6 +463,10 @@ export default function DashboardPage() {
           direction={drawerDirection}
         />
       )}
+
+      {/* Modals for token create/import */}
+      <CreateTokenModal isOpen={showCreateToken} onClose={() => setShowCreateToken(false)} onCreate={handleCreateToken} />
+      <ImportTokenModal isOpen={showImportToken} onClose={() => setShowImportToken(false)} onImport={handleImportToken} />
     </div>
   )
 }

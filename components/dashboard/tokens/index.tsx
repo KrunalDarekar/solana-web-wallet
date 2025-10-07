@@ -1,7 +1,12 @@
 'use client'
 
-import { RefreshCw, Clock, ArrowDown, ArrowUp, RotateCw } from 'lucide-react'
-import React from 'react'
+import { RefreshCw, Clock, ArrowDown, ArrowUp, RotateCw, PlusCircle, Download } from 'lucide-react'
+import React, { useEffect, useMemo, useState, useCallback } from 'react'
+import { PublicKey, type Connection } from '@solana/web3.js'
+import { getAssociatedTokenAddress, TOKEN_2022_PROGRAM_ID } from '@solana/spl-token'
+import { getTokenMetadata } from '@solana/spl-token'
+
+export type DiscoveredToken = { mint: string; symbol?: string; name?: string }
 
 type TokensProps = {
   balance: number | null
@@ -11,7 +16,14 @@ type TokensProps = {
   onReceive: () => void
   onSend: () => void
   onSwap: () => void
+  onCreateToken?: () => void
+  onImportToken?: () => void
+  connection: Connection
+  owner: string
+  discoveredToken?: DiscoveredToken | null
 }
+
+type MyTokenView = { mint: string; symbol?: string; name?: string; image?: string; balance?: number }
 
 export default function TokensSection({
   balance,
@@ -21,7 +33,100 @@ export default function TokensSection({
   onReceive,
   onSend,
   onSwap,
+  onCreateToken,
+  onImportToken,
+  connection,
+  owner,
+  discoveredToken,
 }: TokensProps) {
+  const [myTokens, setMyTokens] = useState<MyTokenView[]>([])
+
+  // Load/persist local list of mints
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('my-tokens')
+      if (raw) {
+        const arr: DiscoveredToken[] = JSON.parse(raw)
+        setMyTokens(arr.map((t) => ({ mint: t.mint, symbol: t.symbol, name: t.name })))
+      }
+    } catch {}
+  }, [])
+
+  useEffect(() => {
+    try {
+      const compact = myTokens.map(({ mint, symbol, name }) => ({ mint, symbol, name }))
+      localStorage.setItem('my-tokens', JSON.stringify(compact))
+    } catch {}
+  }, [myTokens])
+
+  const addIfMissing = useCallback((t: DiscoveredToken) => {
+    setMyTokens((prev) => (prev.some((x) => x.mint === t.mint) ? prev : [{ mint: t.mint, symbol: t.symbol, name: t.name }, ...prev]))
+  }, [])
+
+  // React to new token discovered from parent (post-create/import)
+  useEffect(() => {
+    if (discoveredToken && discoveredToken.mint) {
+      addIfMissing(discoveredToken)
+    }
+  }, [discoveredToken, addIfMissing])
+
+  // Resolve metadata + balances for tokens lacking them
+  const ownerPk = useMemo(() => new PublicKey(owner), [owner])
+
+  const resolveToken = useCallback(async (mintStr: string): Promise<Partial<MyTokenView>> => {
+    try {
+      const mintPk = new PublicKey(mintStr)
+      // Balance
+      const ata = await getAssociatedTokenAddress(mintPk, ownerPk, false, TOKEN_2022_PROGRAM_ID)
+      const info = await connection.getAccountInfo(ata)
+      let balNum: number | undefined = undefined
+      if (info) {
+        const bal = await connection.getTokenAccountBalance(ata)
+        balNum = bal.value.uiAmount ?? 0
+      }
+      // Metadata via Token-2022 Metadata Pointer
+      const tm = await getTokenMetadata(connection, mintPk, 'confirmed', TOKEN_2022_PROGRAM_ID).catch(() => null)
+      let name: string | undefined = tm?.name || undefined
+      let symbol: string | undefined = tm?.symbol || undefined
+      let image: string | undefined = undefined
+      const uri = tm?.uri
+      if (uri) {
+        try {
+          const res = await fetch(uri)
+          if (res.ok) {
+            const json = await res.json()
+            image = typeof json.image === 'string' ? json.image : undefined
+            // Prefer on-chain name/symbol; fallback to JSON if missing
+            if (!name && typeof json.name === 'string') name = json.name
+            if (!symbol && typeof json.symbol === 'string') symbol = json.symbol
+          }
+        } catch {}
+      }
+      return { balance: balNum, name, symbol, image }
+    } catch {
+      return {}
+    }
+  }, [connection, ownerPk])
+
+  useEffect(() => {
+    (async () => {
+      const unresolved = myTokens.filter((t) => t.balance === undefined || t.image === undefined)
+      if (unresolved.length === 0) return
+      const updates = await Promise.all(unresolved.map((t) => resolveToken(t.mint)))
+      setMyTokens((prev) => prev.map((t) => {
+        const upd = updates[unresolved.findIndex((u) => u.mint === t.mint)]
+        if (!upd) return t
+        return {
+          ...t,
+          balance: upd.balance ?? t.balance,
+          name: upd.name ?? t.name,
+          symbol: upd.symbol ?? t.symbol,
+          image: upd.image ?? t.image,
+        }
+      }))
+    })()
+  }, [myTokens, resolveToken])
+
   const formatTime = (date: Date) => {
     return date.toLocaleTimeString('en-US', {
       hour: 'numeric',
@@ -43,9 +148,9 @@ export default function TokensSection({
           {canRefresh ? <RefreshCw className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
         </button>
       </div>
-      <p className="text-sm text-gray-500 mb-10">{lastRefreshed ? `Last updated: ${formatTime(lastRefreshed)}` : ''}</p>
+      <p className="text-sm text-gray-500 mb-6">{lastRefreshed ? `Last updated: ${formatTime(lastRefreshed)}` : ''}</p>
 
-      <div className="flex justify-center space-x-8 w-full max-w-md">
+      <div className="flex justify-center space-x-8 w-full max-w-md mb-6">
         <button onClick={onReceive} className="flex flex-col items-center cursor-pointer">
           <div className="w-12 h-12 bg-gray-800 rounded-full flex items-center justify-center mb-2">
             <ArrowDown className="w-5 h-5 text-blue-500" />
@@ -64,6 +169,42 @@ export default function TokensSection({
           </div>
           <span className="text-sm">Swap</span>
         </button>
+      </div>
+
+      <div className="flex gap-3 mb-6">
+        <button onClick={onCreateToken} className="px-4 py-2 rounded bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-2">
+          <PlusCircle className="w-4 h-4" /> Create Token
+        </button>
+        <button onClick={onImportToken} className="px-4 py-2 rounded bg-gray-800 hover:bg-gray-700 text-gray-100 inline-flex items-center gap-2">
+          <Download className="w-4 h-4" /> Import Token
+        </button>
+      </div>
+
+      <div className="max-w-xl mx-auto w-full">
+        <h3 className="text-lg font-semibold mb-3">My Tokens</h3>
+        {myTokens.length === 0 ? (
+          <div className="text-gray-500 text-sm">No tokens yet. Create or import one.</div>
+        ) : (
+          <ul className="space-y-2">
+            {myTokens.map((t) => (
+              <li key={t.mint} className="flex items-center justify-between bg-gray-900/60 rounded-lg px-4 py-3">
+                <div className="flex items-center gap-3">
+                  {t.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={t.image} alt={t.symbol || 'token'} className="w-8 h-8 rounded" />
+                  ) : (
+                    <div className="w-8 h-8 rounded bg-gray-800" />)
+                  }
+                  <div>
+                    <div className="text-white font-medium">{t.symbol || 'Token'}</div>
+                    <div className="text-gray-500 text-xs break-all">{t.mint}</div>
+                  </div>
+                </div>
+                <div className="text-sm text-gray-200">{t.balance ?? '—'}</div>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
   )

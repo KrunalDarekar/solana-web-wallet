@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { wallets } from '@/lib/schema';
-import { verifyToken, createKeypairFromEncrypted } from '@/lib/auth';
+import { createKeypairFromEncrypted } from '@/lib/auth';
 import { eq, and } from 'drizzle-orm';
 
 export async function GET(
@@ -9,21 +9,9 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    
-    if (!token) {
-      return NextResponse.json(
-        { error: 'Authorization token required' },
-        { status: 401 }
-      );
-    }
-
-    const payload = verifyToken(token);
-    if (!payload) {
-      return NextResponse.json(
-        { error: 'Invalid token' },
-        { status: 401 }
-      );
+    const userId = request.headers.get('x-user-id')
+    if (!userId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const wallet = await db
@@ -32,7 +20,7 @@ export async function GET(
       .where(
         and(
           eq(wallets.id, params.id),
-          eq(wallets.userId, payload.userId)
+          eq(wallets.userId, userId)
         )
       )
       .limit(1);
@@ -67,21 +55,9 @@ export async function POST(
   { params }: { params: { id: string } }
 ) {
   try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '');
-    
-    if (!token) {
-      return NextResponse.json(
-        { error: 'Authorization token required' },
-        { status: 401 }
-      );
-    }
-
-    const payload = verifyToken(token);
-    if (!payload) {
-      return NextResponse.json(
-        { error: 'Invalid token' },
-        { status: 401 }
-      );
+    const userId = request.headers.get('x-user-id')
+    if (!userId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const { password } = await request.json();
@@ -99,7 +75,7 @@ export async function POST(
       .where(
         and(
           eq(wallets.id, params.id),
-          eq(wallets.userId, payload.userId)
+          eq(wallets.userId, userId)
         )
       )
       .limit(1);
