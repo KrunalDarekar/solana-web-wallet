@@ -39,8 +39,6 @@ export default function DashboardPage() {
   const [amountSol, setAmountSol] = useState<string>('')
   const [password, setPassword] = useState<string>('')
   const [isSending, setIsSending] = useState<boolean>(false)
-  const [showPasswordModal, setShowPasswordModal] = useState<boolean>(false)
-  const [pendingTransaction, setPendingTransaction] = useState<{ recipient: string; amount: number } | null>(null)
   const [walletAPI, setWalletAPI] = useState<WalletAPI | null>(null)
   const [showCreateToken, setShowCreateToken] = useState(false)
   const [showImportToken, setShowImportToken] = useState(false)
@@ -229,7 +227,6 @@ export default function DashboardPage() {
       return
     }
 
-    console.log("here", data.image)
     try {
       const res = await walletAPI.createToken({
         walletId: selectedWallet.id,
@@ -243,13 +240,6 @@ export default function DashboardPage() {
       })
       toast.success('Token created')
       setDiscoveredToken({ mint: res.mint, symbol: data.symbol, name: data.name })
-      // Fetch token balance from RPC (ATA)
-      const mint = new PublicKey(res.mint)
-      const owner = new PublicKey(publicKey)
-      const ata = await (await import('@solana/spl-token')).getAssociatedTokenAddress(mint, owner, false, (await import('@solana/spl-token')).TOKEN_2022_PROGRAM_ID)
-      const bal = await connection.getTokenAccountBalance(ata)
-      toast.info(`${data.symbol}: ${bal.value.uiAmount ?? 0}`)
-      // Optionally trigger UI refresh or local token list update
     } catch (e: any) {
       toast.error(e.message || 'Failed to create token')
     }
@@ -406,6 +396,7 @@ export default function DashboardPage() {
             connection={connection}
             owner={publicKey}
             discoveredToken={discoveredToken}
+            onTokenProcessed={() => setDiscoveredToken(null)}
           />
         )}
 

@@ -21,6 +21,7 @@ type TokensProps = {
   connection: Connection
   owner: string
   discoveredToken?: DiscoveredToken | null
+  onTokenProcessed?: () => void
 }
 
 type MyTokenView = { mint: string; symbol?: string; name?: string; image?: string; balance?: number }
@@ -38,8 +39,10 @@ export default function TokensSection({
   connection,
   owner,
   discoveredToken,
+  onTokenProcessed,
 }: TokensProps) {
   const [myTokens, setMyTokens] = useState<MyTokenView[]>([])
+  const [isInitialized, setIsInitialized] = useState(false)
 
   // Load/persist local list of mints
   useEffect(() => {
@@ -50,25 +53,27 @@ export default function TokensSection({
         setMyTokens(arr.map((t) => ({ mint: t.mint, symbol: t.symbol, name: t.name })))
       }
     } catch {}
+    setIsInitialized(true)
   }, [])
 
   useEffect(() => {
+    if (!isInitialized) return
     try {
       const compact = myTokens.map(({ mint, symbol, name }) => ({ mint, symbol, name }))
       localStorage.setItem('my-tokens', JSON.stringify(compact))
     } catch {}
-  }, [myTokens])
+  }, [myTokens, isInitialized])
 
   const addIfMissing = useCallback((t: DiscoveredToken) => {
     setMyTokens((prev) => (prev.some((x) => x.mint === t.mint) ? prev : [{ mint: t.mint, symbol: t.symbol, name: t.name }, ...prev]))
   }, [])
 
-  // React to new token discovered from parent (post-create/import)
   useEffect(() => {
     if (discoveredToken && discoveredToken.mint) {
       addIfMissing(discoveredToken)
+      onTokenProcessed?.()
     }
-  }, [discoveredToken, addIfMissing])
+  }, [discoveredToken, addIfMissing, onTokenProcessed])
 
   // Resolve metadata + balances for tokens lacking them
   const ownerPk = useMemo(() => new PublicKey(owner), [owner])
