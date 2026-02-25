@@ -4,7 +4,6 @@ import { Keypair } from '@solana/web3.js';
 import crypto from 'crypto';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback-secret-key';
-const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || 'fallback-encryption-key-32-chars-long!';
 
 export function hashPassword(password: string): string {
   return bcrypt.hashSync(password, 10);

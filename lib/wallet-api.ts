@@ -1,4 +1,4 @@
-import { Keypair, PublicKey, Connection } from '@solana/web3.js';
+import { Keypair } from '@solana/web3.js';
 
 export interface Wallet {
   id: string;
@@ -44,7 +44,7 @@ export class WalletAPI {
 
   async getWallets(): Promise<Wallet[]> {
     const data = await this.request('/api/wallets');
-    return (data as any).wallets;
+    return (data as Record<string, unknown>).wallets as Wallet[];
   }
 
   async createWallet(walletData: CreateWalletData): Promise<Wallet> {
@@ -53,12 +53,12 @@ export class WalletAPI {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(walletData),
     });
-    return (data as any).wallet;
+    return (data as Record<string, unknown>).wallet as Wallet;
   }
 
   async getWallet(id: string): Promise<Wallet> {
     const data = await this.request(`/api/wallets/${id}`);
-    return (data as any).wallet;
+    return (data as Record<string, unknown>).wallet as Wallet;
   }
 
   async decryptWallet(id: string, password: string): Promise<{ keypair: number[]; publicKey: string }> {
@@ -67,7 +67,7 @@ export class WalletAPI {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password }),
     });
-    return data as any;
+    return data as { keypair: number[]; publicKey: string };
   }
 
   async getKeypair(walletId: string, password: string): Promise<Keypair> {
@@ -81,10 +81,10 @@ export class WalletAPI {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password, recipient, amount }),
     });
-    return data as any;
+    return data as { signature: string; newBalance: number };
   }
 
-  async createToken(params: { walletId: string; password: string; name: string; symbol: string; description?: string; decimals: number; totalSupply: string; image?: File }): Promise<any> {
+  async createToken(params: { walletId: string; password: string; name: string; symbol: string; description?: string; decimals: number; totalSupply: string; image?: File }): Promise<Record<string, unknown>> {
     console.log("here image", params.image)
     const fd = new FormData();
     fd.append('walletId', params.walletId);

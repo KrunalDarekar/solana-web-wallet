@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   Connection,
   LAMPORTS_PER_SOL,
@@ -8,7 +8,7 @@ import {
   GetVersionedTransactionConfig,
   VersionedTransactionResponse,
 } from '@solana/web3.js'
-import { Check, ExternalLink, ChevronLeft } from 'lucide-react'
+import { Check, ExternalLink } from 'lucide-react'
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerClose } from '@/components/ui/drawer'
 
 type ActivitySectionProps = {
@@ -76,7 +76,7 @@ export default function ActivitySection({ publicKey, connection }: ActivitySecti
           })
         )
         if (!cancelled) setItems(txs)
-      } catch (e) {
+      } catch {
         if (!cancelled) setError('Failed to load activity')
       } finally {
         if (!cancelled) setLoading(false)

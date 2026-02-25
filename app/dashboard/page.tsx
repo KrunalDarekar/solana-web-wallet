@@ -1,16 +1,13 @@
 'use client'
 
-import { useEffect, useMemo, useState, useCallback } from 'react'
-import { Connection, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction } from '@solana/web3.js'
+import { useEffect, useState, useCallback, useMemo } from 'react'
+import { Connection, LAMPORTS_PER_SOL, PublicKey } from '@solana/web3.js'
 import { toast } from 'sonner'
-import { Copy, RefreshCw, ArrowDown, ArrowUp, RotateCw, ChevronDown, Clock, X } from 'lucide-react'
+import { Copy, ChevronDown } from 'lucide-react'
 import Link from 'next/link'
-import QRCode from 'react-qr-code'
 import { SOLANA_RPC_URL } from '@/lib/config'
 import { useAuth } from '@/lib/auth-context'
 import { WalletAPI, Wallet } from '@/lib/wallet-api'
-import { Drawer } from '@/components/ui/drawer'
-import PasswordModal from '@/components/ui/password-modal'
 import SendModal from '@/components/ui/send-modal'
 import ReceiveModal from '@/components/ui/receive-modal'
 import TokensSection, { DiscoveredToken } from '@/components/dashboard/tokens'
@@ -20,10 +17,8 @@ import ActivitySection from '@/components/dashboard/activity'
 import CreateTokenModal from '@/components/ui/create-token-modal'
 import ImportTokenModal from '@/components/ui/import-token-modal'
 
-type MyToken = { mint: string; symbol?: string; name?: string }
-
 export default function DashboardPage() {
-  const { user, token, logout } = useAuth()
+  const { user, token } = useAuth()
   const [wallets, setWallets] = useState<Wallet[]>([])
   const [selectedWallet, setSelectedWallet] = useState<Wallet | null>(null)
   const [publicKey, setPublicKey] = useState<string>('')
@@ -130,11 +125,6 @@ export default function DashboardPage() {
     }
   }
 
-  const handleLogout = () => {
-    logout()
-    window.location.href = '/'
-  }
-
   const handleReceive = () => {
     setShowReceiveDrawer(true)
   }
@@ -157,9 +147,8 @@ export default function DashboardPage() {
     }
     
     // For small screens, validate and send directly from drawer
-    let to: PublicKey
     try {
-      to = new PublicKey(recipient)
+      new PublicKey(recipient)
     } catch {
       toast.error('Invalid recipient address')
       return
@@ -197,10 +186,10 @@ export default function DashboardPage() {
       setAmountSol('')
       setPassword('')
       setShowSendDrawer(false)
-    } catch (e: any) {
+    } catch (e: unknown) {
       console.error(e)
-      const errorMessage = e.message || 'Failed to send transaction'
-      toast.error(errorMessage)
+      const error = e as { message?: string } | null
+      toast.error(error?.message || 'Failed to send transaction')
     } finally {
       setIsSending(false)
     }
@@ -239,9 +228,13 @@ export default function DashboardPage() {
         image: data.image,
       })
       toast.success('Token created')
-      setDiscoveredToken({ mint: res.mint, symbol: data.symbol, name: data.name })
-    } catch (e: any) {
-      toast.error(e.message || 'Failed to create token')
+      if (typeof res === 'object' && res !== null && 'mint' in res) {
+        const mint = res.mint as string
+        setDiscoveredToken({ mint, symbol: data.symbol, name: data.name })
+      }
+    } catch (e: unknown) {
+      const error = e as { message?: string } | null
+      toast.error(error?.message || 'Failed to create token')
     }
   }
 
@@ -260,18 +253,9 @@ export default function DashboardPage() {
       const bal = await connection.getTokenAccountBalance(ata)
       toast.success(`Imported token. Balance: ${bal.value.uiAmount ?? 0}`)
       // Optionally update a token list state here
-    } catch (e: any) {
+    } catch {
       toast.error('Invalid mint or failed to fetch balance')
     }
-  }
-
-  // Format time as hh:mm AM/PM
-  const formatTime = (date: Date) => {
-    return date.toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true
-    })
   }
 
   // Truncate address for display

@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
     const description = form ? (form.get('description') as string | null) : null
     const imageFile = form ? (form.get('image') as File | null) : null
 
-    let bodyJson: any = null
+    let bodyJson: Record<string, unknown> | null = null
     if (!form) bodyJson = await request.json()
 
     const walletIdIn = walletId ?? bodyJson?.walletId
@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
     const mintAuthorityPk = mintAuthorityIn ? new PublicKey(mintAuthorityIn) : payerPk
     const freezeAuthorityPk = freezeAuthorityIn ? new PublicKey(freezeAuthorityIn) : payerPk
 
-    const fixedSupply = ['true', true].includes(fixedSupplyIn as any)
+    const fixedSupply = ['true', true].includes(fixedSupplyIn as string | boolean)
     if (fixedSupply && !mintAuthorityPk.equals(payerPk)) {
       return NextResponse.json({ error: 'For fixedSupply, mintAuthority must be the current wallet public key' }, { status: 400 })
     }
@@ -105,17 +105,21 @@ export async function POST(request: NextRequest) {
     if (imageIn instanceof File) {
       const bytes = await imageIn.arrayBuffer()
       const buffer = Buffer.from(bytes)
-      const safeName = (nameIn || 'token').toLowerCase().replace(/[^a-z0-9-_]+/g, '-')
+      const nameStr = (typeof nameIn === 'string' ? nameIn : null) || 'token'
+      const safeName = nameStr.toLowerCase().replace(/[^a-z0-9-_]+/g, '-')
       const key = `tokens/${payerPk.toBase58()}/${Date.now()}-${safeName}.png`
       const uploaded = await uploadToSpaces(key, buffer, imageIn.type || 'image/png')
       imageUrl = uploaded.url
     }
 
     if (nameIn || symbolIn || descriptionIn || imageUrl) {
+      const nameStr = typeof nameIn === 'string' ? nameIn : undefined
+      const symbolStr = typeof symbolIn === 'string' ? symbolIn : undefined
+      const descriptionStr = typeof descriptionIn === 'string' ? descriptionIn : undefined
       const metadata = {
-        name: nameIn || undefined,
-        symbol: symbolIn || undefined,
-        description: descriptionIn || undefined,
+        name: nameStr || undefined,
+        symbol: symbolStr || undefined,
+        description: descriptionStr || undefined,
         image: imageUrl || undefined,
       }
       const jsonKey = `tokens/${payerPk.toBase58()}/${Date.now()}-metadata.json`
@@ -128,11 +132,13 @@ export async function POST(request: NextRequest) {
     // Create the mint. If metadata provided, use Token-2022 Metadata Pointer extension; else simple mint creation.
     let mint: PublicKey
     if (metadataUrl || nameIn || symbolIn) {
+      const nameStr = typeof nameIn === 'string' ? nameIn : ''
+      const symbolStr = typeof symbolIn === 'string' ? symbolIn : ''
       const mintKeypair = Keypair.generate()
       const metadata = {
         mint: mintKeypair.publicKey,
-        name: (nameIn || '').slice(0, 32),
-        symbol: (symbolIn || '').slice(0, 10),
+        name: nameStr.slice(0, 32),
+        symbol: symbolStr.slice(0, 10),
         uri: (metadataUrl || '').slice(0, 200),
         additionalMetadata: [],
       }
@@ -167,8 +173,8 @@ export async function POST(request: NextRequest) {
           programId: TOKEN_2022_PROGRAM_ID,
           mint: mintKeypair.publicKey,
           metadata: mintKeypair.publicKey,
-          name: (nameIn || '').slice(0, 32),
-          symbol: (symbolIn || '').slice(0, 10),
+          name: nameStr.slice(0, 32),
+          symbol: symbolStr.slice(0, 10),
           uri: (metadataUrl || '').slice(0, 200),
           mintAuthority: mintAuthorityPk,
           updateAuthority: payerPk,
@@ -195,7 +201,8 @@ export async function POST(request: NextRequest) {
     let mintAuthorityRevoked = false
 
     if (fixedSupply) {
-      const supply = BigInt(totalSupplyIn ?? 0)
+      const totalSupplyStr = typeof totalSupplyIn === 'string' ? totalSupplyIn : String(totalSupplyIn ?? 0)
+      const supply = BigInt(totalSupplyStr)
       if (supply <= 0) {
         return NextResponse.json({ error: 'totalSupply must be greater than 0 for fixedSupply' }, { status: 400 })
       }
@@ -251,12 +258,8 @@ export async function POST(request: NextRequest) {
       imageUrl,
       metadataUrl,
     })
-  } catch (error: any) {
-    let errorMessage = "Failed to create token'"
+  } catch (error: unknown) {
     console.error('Token-2022 create error:', error)
-    if(error?.message.includes("failed to get recent blockhash")) {
-        errorMessage = "ailed to get recent blockhash"
-    }
     return NextResponse.json({ error: 'Failed to create token' }, { status: 500 })
   }
 }

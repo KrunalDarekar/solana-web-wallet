@@ -32,7 +32,7 @@ export async function uploadToSpaces(key: string, body: Buffer | Uint8Array | Bl
   await client.send(new PutObjectCommand({
     Bucket: bucket,
     Key: key,
-    Body: body as any,
+    Body: body as Buffer | Uint8Array | Blob | string,
     ContentType: contentType,
     ACL: 'public-read',
   }))

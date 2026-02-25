@@ -6,7 +6,7 @@ import { eq, and } from 'drizzle-orm';
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const userId = request.headers.get('x-user-id')
@@ -14,12 +14,13 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    const { id } = await params
     const wallet = await db
       .select()
       .from(wallets)
       .where(
         and(
-          eq(wallets.id, params.id),
+          eq(wallets.id, id),
           eq(wallets.userId, userId)
         )
       )
@@ -52,13 +53,15 @@ export async function GET(
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const userId = request.headers.get('x-user-id')
     if (!userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
+
+    const { id } = await params
 
     const { password } = await request.json();
 
@@ -74,7 +77,7 @@ export async function POST(
       .from(wallets)
       .where(
         and(
-          eq(wallets.id, params.id),
+          eq(wallets.id, id),
           eq(wallets.userId, userId)
         )
       )
@@ -98,14 +101,14 @@ export async function POST(
         keypair: Array.from(keypair.secretKey),
         publicKey: keypair.publicKey.toBase58(),
       });
-    } catch (error) {
+    } catch {
       return NextResponse.json(
         { error: 'Invalid password' },
         { status: 401 }
       );
     }
-  } catch (error) {
-    console.error('Decrypt wallet error:', error);
+  } catch (err) {
+    console.error('Decrypt wallet error:', err);
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }

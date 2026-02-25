@@ -1,7 +1,7 @@
 'use client'
 
 import { generateMnemonic } from "bip39";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'

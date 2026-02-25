@@ -35,7 +35,7 @@ export default function Home() {
         <div className="w-full max-w-xl mx-auto text-center space-y-8">
           <div className="space-y-2">
             <h1 className="text-3xl sm:text-4xl font-semibold">Welcome to Woollet</h1>
-            <p className="text-gray-400">You'll use this wallet to send and receive crypto and NFTs</p>
+            <p className="text-gray-400">You&apos;ll use this wallet to send and receive crypto and NFTs</p>
           </div>
 
           <div className="space-y-3">

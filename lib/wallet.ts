@@ -18,7 +18,7 @@ export function generateKeypairFromPrivateKey(privateKey: string): Keypair {
     try {
       const keyBytes = new Uint8Array(cleanKey.match(/.{1,2}/g)?.map(byte => parseInt(byte, 16)) || [])
       return Keypair.fromSecretKey(keyBytes)
-    } catch (error) {
+    } catch {
       throw new Error('Invalid private key format. Please provide a valid base58 or hex encoded private key.')
     }
   }
@@ -27,7 +27,7 @@ export function generateKeypairFromPrivateKey(privateKey: string): Keypair {
 // Note: These functions are deprecated as we now use database storage
 // Kept for backward compatibility during migration period
 
-export function storeKeypair(keypair: Keypair): void {
+export function storeKeypair(): void {
   console.warn('storeKeypair is deprecated. Use database storage instead.')
   // No longer storing in localStorage
 }

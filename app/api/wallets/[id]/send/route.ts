@@ -8,7 +8,7 @@ import { SOLANA_RPC_URL } from '@/lib/config';
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const userId = request.headers.get('x-user-id')
@@ -16,6 +16,7 @@ export async function POST(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    const { id } = await params
     const { password, recipient, amount } = await request.json();
 
     if (!password || !recipient || !amount) {
@@ -31,7 +32,7 @@ export async function POST(
       .from(wallets)
       .where(
         and(
-          eq(wallets.id, params.id),
+          eq(wallets.id, id),
           eq(wallets.userId, userId)
         )
       )
